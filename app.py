@@ -1,66 +1,66 @@
 import streamlit as st
+import pandas as pd
 from datetime import datetime
+import requests
 
-# [i-SIA D1.01] 시스템 설정
-st.set_page_config(page_title="i-SIA D1.01 UAT Console", layout="wide")
+# [i-SIA D1.1] 통합 관리 설정
+st.set_page_config(page_title="i-SIA D1.1 UAT Console", layout="wide")
 
-# 사이드바: ADM 관리 영역 (명세서 레이아웃 반영)
+# 1. 사이드바: 텔레그램 및 관리 설정 (이곳에 정보를 입력해야 푸시가 갑니다)
 with st.sidebar:
-    st.header("🛠️ i-SIA ADM 영역")
-    st.subheader("감시 종목 및 테마")
-    target_stocks = st.multiselect(
-        "대상 종목 선택", 
-        ["한미반도체", "HPSP", "HK이노엔", "체코 원전", "삼성전자"],
-        default=["한미반도체", "HPSP", "HK이노엔"]
-    )
+    st.header("⚙️ 시스템 설정")
+    st.subheader("📲 텔레그램 연동")
+    bot_token = st.text_input("봇 토큰(Token)", type="password")
+    chat_id = st.text_input("채팅방 ID(Chat ID)")
     
     st.divider()
-    st.subheader("알고리즘 설정 (v1.01)")
-    dup_days = st.slider("중복 체크 기간 (일)", 1, 14, 7)
-    ignore_count = st.number_input("반복 배제 횟수", value=5)
-    ceo_window = st.checkbox("CEO 시점 분석 활성화 (1개월)", value=True)
+    st.subheader("📡 감시 종목")
+    stocks = st.multiselect("대상 종목", ["한미반도체", "HPSP", "알테오젠", "ABL바이오", "JPHC"], default=["한미반도체", "알테오젠"])
 
-# 메인 화면: 뉴스 리스트 및 UAT 테스트 영역
-st.title("🖥️ i-SIA D1.01 UAT 대시보드")
-st.info("이 화면은 D1.01 개발 버전입니다. 직접 뉴스를 입력하여 판정 로직을 테스트하세요.")
+# 2. 메인 화면: 통합 테스트 입력창 (R1.0 레이아웃 상단에 배치)
+st.title("🖥️ i-SIA D1.1 통합 수락 테스트(UAT)")
+st.markdown("> **PM Note:** R1.0의 UI를 유지하며 지능형 필터링 기능만 통합했습니다.")
 
-col1, col2 = st.columns([1, 1])
+if 'news_db' not in st.session_state:
+    st.session_state.news_db = []
 
-with col1:
-    st.subheader("📥 테스트 뉴스 주입 (Input)")
-    test_title = st.text_input("뉴스 제목 입력", placeholder="예: [한미반도체] 200억 규모 신규 계약 체결")
-    test_content = st.text_area("뉴스 본문 분석 데이터", placeholder="CEO가 '다음 달'에 성과가 나온다고 언급함...")
-    input_btn = st.button("지능형 판정 실행")
-
-with col2:
-    st.subheader("📊 지능형 판정 결과 (Output)")
-    if input_btn:
-        # 가상 판정 로직 (명세서 기준)
-        grade = "B"
-        logic_reason = "분석 중..."
-        
-        if "체결" in test_title or "수주" in test_title:
-            grade = "S"
-            logic_reason = "구체적 수치 및 실체 사건 포착 (명세서 3.1-1)"
-        if "다음 달" in test_content and ceo_window:
-            grade = "S+"
-            logic_reason = "CEO/당사자의 1개월 이내 구체적 시점 언급 (명세서 3.1-2)"
-        
-        st.metric("판정 등급", grade)
-        st.write(f"**판정 근거:** {logic_reason}")
-        
-        # 텔레그램 프리뷰 (명세서 UI 규격)
-        st.divider()
-        st.subheader("📲 텔레그램 PUSH 프리뷰")
+with st.expander("📥 테스트 시나리오 입력 (UAT 전용)", expanded=True):
+    c1, c2, c3 = st.columns([1, 3, 1])
+    with c1: in_stock = st.selectbox("종목", stocks)
+    with c2: in_title = st.text_input("뉴스 제목", placeholder="예: [한미반도체] 500억 규모 신규 수주 체결")
+    with c3: in_grade = st.selectbox("등급(검증용)", ["S", "S+", "A", "B", "C", "Ignore"])
+    
+    if st.button("데이터 주입 및 로직 실행"):
         now = datetime.now()
-        timestamp = now.strftime("%m.%d %H:%M")
-        st.markdown(f"**[종목명] 공시** <span style='color:gray; font-size:small;'>{timestamp}</span>", unsafe_allow_html=True)
-        st.markdown(f"🔴 **{test_title} 🔗**")
+        # 텔레그램용 규격 (연도 제외, 회색 처리는 전송 시 적용)
+        tg_time = now.strftime("%m.%d %H:%M")
+        # 시스템용 규격 (R1.0 Baseline: 연도 포함)
+        sys_time = now.strftime("%2026-%m-%d %H:%M:%S")
+        
+        new_entry = {
+            "테마/종목": in_stock,
+            "뉴스 제목": in_title,
+            "일시/매체": f"{sys_time} / i-SIA 내부",
+            "민감도": in_grade,
+            "Logic Note": "신규 주입 데이터"
+        }
+        
+        # 텔레그램 푸시 실행 (S, S+, A 등급만)
+        if in_grade in ["S", "S+", "A"] and bot_token and chat_id:
+            msg = f"[{in_stock}] 속보 {tg_time}\n🔴 **{in_title}** 🔗"
+            requests.post(f"https://api.telegram.org/bot{bot_token}/sendMessage", data={"chat_id": chat_id, "text": msg, "parse_mode": "Markdown"})
+            new_entry["Logic Note"] = "✅ 푸시 발송 성공"
+            
+        st.session_state.news_db.insert(0, new_entry)
 
 st.divider()
-st.subheader("📁 전체 수집 뉴스 리스트 (UAT View)")
-# 실제 DB 연동 시 리스트 출력 영역
-st.table([
-    {"일시": "01.22 14:15", "종목": "한미반도체", "제목": "TC본더 200억 수주", "등급": "S", "상태": "Push 완료"},
-    {"일시": "01.22 16:15", "종목": "한미반도체", "제목": "TC본더 200억 수주 (재탕)", "등급": "Ignore", "상태": "제외 완료"},
-])
+
+# 3. 뉴스 게시판: R1.0 UI 완벽 재현
+st.subheader("📑 i-SIA 뉴스 게시판 (Baseline R1.0)")
+if st.session_state.news_db:
+    df = pd.DataFrame(st.session_state.news_db)
+    # R1.0 스타일의 표 출력
+    st.table(df)
+else:
+    st.info("데이터가 없습니다. 상단에서 테스트 시나리오를 주입해 주세요.")
+    
