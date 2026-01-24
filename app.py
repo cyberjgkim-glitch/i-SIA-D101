@@ -2,19 +2,20 @@ import streamlit as st
 import pandas as pd
 from datetime import datetime
 import requests
+import re
 
-# [D1.1005] 형상 관리 및 결함 수정 버전
-st.set_page_config(page_title="i-SIA DEV Console (D1.1005)", layout="wide")
+# [D1.2001] 통합 관리 및 지능형 엔진 강화 버전
+st.set_page_config(page_title="i-SIA DEV Console (D1.2001)", layout="wide")
 
-# CSS: 명세서 R1.0 UI 규격 (0.5줄 간격 및 가독성 배색)
+# CSS: R1.0 Baseline UI 가독성 규격 (0.5줄 간격 및 일자 구분선)
 st.markdown("""
     <style>
-    .news-item { padding: 0.15rem 0; margin-bottom: 0.15rem; border: none; }
+    .news-item { padding: 0.1rem 0; margin-bottom: 0.1rem; border: none; }
     .news-top { font-size: 0.85rem; color: #888; }
     .news-stock { font-weight: bold; color: #333; }
     .news-media { color: #bbb; font-size: 0.8rem; background: #f9f9f9; padding: 0 4px; }
     .headline { font-size: 1.05rem; font-weight: 500; margin-top: 1px; }
-    .date-divider { border-top: 1px solid #eee; margin: 12px 0; text-align: center; }
+    .date-divider { border-top: 1px solid #eee; margin: 15px 0; text-align: center; }
     .date-label { background: white; padding: 0 10px; position: relative; top: -10px; font-size: 0.8rem; color: #aaa; }
     </style>
 """, unsafe_allow_html=True)
@@ -23,60 +24,73 @@ st.markdown("""
 with st.sidebar:
     st.markdown("### ⚙️ Adm Management (v13.6)")
     
-    # 1) 종목/테마 관리 [cite: 84]
     with st.expander("📊 1. 종목 및 테마 관리", expanded=True):
         stocks_input = st.text_area("종목명 입력 (쉼표 구분)", value="한미반도체, HPSP, 알테오젠, ABL바이오, 삼천당제약, 조선")
         
-    # 2) 키워드/분석 기준 (수정/삭제 가능하도록 복원) 
     with st.expander("🔑 2. 키워드 및 분석 기준", expanded=True):
-        token = st.text_input("텔레그램 봇 토큰", value="8514321752:AAFBHsuT5AQbNXxQcKeG64Z38dSiOH E7S4E", type="password")
-        cid = st.text_input("텔레그램 채팅 ID", value="-1002361186782") # 실제 ID로 변경 필요
-        keywords_input = st.text_area("감시 키워드 (수정 가능)", value="수주, 계약, 계약해제, 공시, 특허, 소송제기, 제소")
-        keywords_list = [k.strip() for k in keywords_input.split(",") if k.strip()]
+        # 텔레그램 연동 정보 (D1.2001 고정)
+        token = st.text_input("봇 토큰", value="8514321752:AAFBHsuT5AQbNXxQcKeG64Z38dSiOH E7S4E", type="password")
+        cid = st.text_input("채팅 ID", value="-1002361186782")
+        keywords_input = st.text_area("핵심 감시 키워드", value="수주, 계약, 계약해제, 공시, 특허, 소송제기, 제소")
         
-    # 3) 제외 필터 관리 [cite: 86]
     with st.expander("🚫 3. 제외 필터 관리", expanded=True):
         exclude_input = st.text_area("제외 매체/용어", value="종로, ABC")
-        exclude_list = [x.strip() for x in exclude_input.split(",") if x.strip()]
 
-# 2. 메인 화면 (Baseline R1.0)
+# 2. 지능형 판정 엔진 (D1.2001 핵심 로직)
+def analyze_intelligence(title, stock):
+    # CEO 발언 및 구체적 시점 분석 (S+ 등급)
+    ceo_pattern = r"(CEO|대표이사|회장|사장).*?(암시|언급|발언|가시화|가시권)"
+    time_pattern = r"(다음주|이번달|내달|1개월|2주|곧)"
+    
+    if re.search(ceo_pattern, title) and re.search(time_pattern, title):
+        return "S+", "CEO 시점 암시 (매우 신뢰)"
+    
+    # 신규 사건 발생 (S 등급)
+    urgent_keywords = ["수주", "계약", "체결", "공시", "특허제소", "계약파기"]
+    if any(k in title for k in urgent_keywords):
+        return "S", "긴급 실체적 사건 포착"
+    
+    # 진전도 분석 (A/B 등급)
+    progress_keywords = ["테스트", "임상중", "IND", "승인"]
+    if any(k in title for k in progress_keywords):
+        return "A", "프로그레스 진전 확인"
+        
+    return "C", "단순 정보/추세"
+
+# 3. 메인 화면 및 UAT 주입
 st.title("🚀 Jonggwon's Integrated Intel v13.6")
 
 if 'db' not in st.session_state: st.session_state.db = []
 if 'count' not in st.session_state: st.session_state.count = {}
 
-# UAT 시나리오 주입
-with st.expander("📥 통합 테스트 시나리오 주입 (D1.1005)", expanded=True):
-    c1, c2, c3 = st.columns([1, 3, 1])
-    with c1: in_stock = st.selectbox("종목", [s.strip() for s in stocks_input.split(",")])
-    with c2: in_title = st.text_input("뉴스 제목 입력 (원천 일시는 현재 시각 자동 매칭)")
-    with c3: in_grade = st.selectbox("판정 등급", ["S", "A", "B", "C", "Ignore"])
+with st.expander("📥 통합 테스트(UAT) 시나리오 주입", expanded=True):
+    col1, col2 = st.columns([1, 4])
+    with col1: in_stock = st.selectbox("종목", [s.strip() for s in stocks_input.split(",")])
+    with col2: in_title = st.text_input("뉴스 제목 입력 (CEO 발언, 시점 포함 테스트 가능)")
     
-    if st.button("D1.1005 로직 실행"):
-        now = datetime.now()
-        source_time = now.strftime("%Y. %m. %d %H:%M") # 원천 뉴스 일시 [cite: 28, 96]
+    if st.button("D1.2001 엔진 가동 및 PUSH"):
+        grade, reason = analyze_intelligence(in_title, in_stock)
         
-        # 중복 체크 로직 (5건 이상 Ignore) 
+        # 중복 체크 (5건 이상 Ignore)
         key = f"{in_stock}_{in_title}"
         st.session_state.count[key] = st.session_state.count.get(key, 0) + 1
         
-        # 제외 키워드 체크 [cite: 30, 86]
-        is_excluded = any(ex in in_title for ex in exclude_list)
-        
-        if st.session_state.count[key] > 5 or is_excluded:
-            st.error(f"⚠️ 필터링 작동: {'중복 초과' if not is_excluded else '제외 키워드 포함'}")
+        if st.session_state.count[key] > 5:
+            st.error(f"⚠️ 중복 초과로 인한 Ignore 처리 (현재 {st.session_state.count[key]}회)")
         else:
-            new_data = {"date": now.strftime("%Y. %m. %d"), "stock": in_stock, "time": source_time, "media": "UAT Test", "title": in_title, "grade": in_grade}
-            st.session_state.db.insert(0, new_data)
+            now = datetime.now()
+            entry = {"date": now.strftime("%Y. %m. %d"), "stock": in_stock, "time": now.strftime("%Y. %m. %d %H:%M"), "media": "UAT Engine", "title": in_title, "grade": grade, "reason": reason}
+            st.session_state.db.insert(0, entry)
             
-            # 텔레그램 PUSH (S/A 등급 전용) 
-            if in_grade in ["S", "A"] and token and cid:
-                tg_time = now.strftime("%m. %d %H:%M") # 연도 제외 [cite: 114]
-                msg = f"[{in_stock}] {tg_time}\n🔴 **{in_title}** 🔗"
-                try: requests.post(f"https://api.telegram.org/bot{token}/sendMessage", data={"chat_id": cid, "text": msg, "parse_mode": "Markdown"}, timeout=5)
-                except: st.error("텔레그램 전송 실패")
+            # 텔레그램 PUSH (S/A 등급 전용)
+            if grade in ["S", "S+", "A"] and token and cid:
+                tg_time = now.strftime("%m. %d %H:%M") # 연도 제외
+                msg = f"[{in_stock}] {tg_time}\n🔴 **{in_title}**\n(판정: {grade} - {reason})"
+                res = requests.post(f"https://api.telegram.org/bot{token}/sendMessage", data={"chat_id": cid, "text": msg})
+                if res.status_code == 200: st.success("✅ 텔레그램 푸시 성공")
+                else: st.error(f"❌ 푸시 실패: {res.text}")
 
-# 3. 뉴스 게시판 렌더링 (0.5줄 간격 및 일자 구분선) [cite: 92, 94]
+# 4. 뉴스 게시판 (R1.0 Style)
 curr_date = ""
 for item in st.session_state.db:
     if item['date'] != curr_date:
@@ -86,9 +100,9 @@ for item in st.session_state.db:
     st.markdown(f"""
         <div class="news-item">
             <div class="news-top">
-                <span class="news-stock">[{item['stock']}]</span> 일반뉴스 | {item['time']} <span class="news-media">{item['media']}</span>
+                <span class="news-stock">[{item['stock']}]</span> {item['grade']} | {item['time']} <span class="news-media">{item['media']}</span>
             </div>
-            <div class="headline">{"🚨 " if item['grade'] in ['S', 'A'] else ""}{item['title']}</div>
+            <div class="headline">{"🚨 " if item['grade'] in ['S', 'S+'] else ""}{item['title']} <span style="font-size:0.8rem; color:blue;">({item['reason']})</span></div>
         </div>
     """, unsafe_allow_html=True)
     
